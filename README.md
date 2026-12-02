@@ -152,50 +152,95 @@ definition of on hand. Unlike cards, vocab entries are **not** part of the
 spaced-repetition review flow; they're a reference layer you look things up
 in, not something cycled through daily.
 
-```json
-{
-  "schemaVersion": "1",
-  "entries": [
-    {
-      "id": "v1",
-      "term": "Rollback",
-      "blurb": "Reverting a system to a prior known-good state after a failed change.",
-      "context": "Came up reviewing the migration card — rollback safety was the deciding constraint.",
-      "tags": ["technology"]
-    }
-  ]
-}
-```
-
-`id`, `term`, and `blurb` are required. `context` is optional. `tags` are
-open-form — there's no fixed set of categories (company/technology/word or
-anything else you want) — used only to filter the vocab page.
-
 The app is missing `vocab.json` by default; it degrades to an empty glossary
 rather than failing to build, so adding vocab is optional.
 
 Any word in a situation card that matches a vocab `term` (whole-word,
 case-insensitive) renders as an underlined link. Hovering it shows a peek of
-the `blurb`; clicking it opens the vocab page, scrolled to that entry. The
-vocab page itself lives behind the "📖 Vocab" link in the header — the app
-still opens straight into the daily review card, vocab is one click away,
-never the default view.
+the `blurb` and `source`; clicking it opens the vocab page, scrolled to that
+entry. The vocab page itself lives behind the "📖 Vocab" link in the header —
+the app still opens straight into the daily review card, vocab is one click
+away, never the default view.
 
-## Create cards with Codex
+### Vocab entry format
 
-The repository includes two project skills under `.agents/skills/`:
+This section is the single source of truth for `vocab.json`. The
+`add-vocab-word` skill and any other tool that writes vocab entries follow it.
+
+```json
+{
+  "schemaVersion": "1",
+  "entries": [
+    {
+      "id": "slant-rhyme",
+      "term": "slant rhyme",
+      "blurb": "A rhyme in which the sounds are similar but not identical; also called a near rhyme.",
+      "source": "Trees of the Emerald Sea by Brandon Sanderson",
+      "context": "Came up on page 5, describing the narrator's verse.",
+      "tags": ["vocabulary", "poetry"]
+    }
+  ]
+}
+```
+
+| Field     | Required | Rule                                                                                                       |
+| --------- | -------- | ---------------------------------------------------------------------------------------------------------- |
+| `id`      | yes      | Kebab-case slug of `term`, unique within the file (see below).                                             |
+| `term`    | yes      | The word or phrase in canonical casing (`GraphQL`, `npm`, `slant rhyme`). The app matches it in card text. |
+| `blurb`   | yes      | A one- or two-sentence definition.                                                                         |
+| `source`  | yes      | Where the term was met: an `http(s)://` URL, or `<Title> by <Author>` for a book or other work.            |
+| `context` | no       | Why or where it came up for you (page number, project, conversation).                                      |
+| `tags`    | yes      | Array of open-form labels, used only to filter the vocab page. May be empty.                               |
+
+**ID rule.** Lowercase the term, strip accents, replace every run of
+characters other than `a–z` and `0–9` with one `-`, and trim leading and
+trailing `-`: `slant rhyme` → `slant-rhyme`, `CUDA` → `cuda`. If the id is
+already taken, append `-2`, then `-3`, and so on, using the first free
+suffix. Never rename an existing id.
+
+**Source.** Required for new entries. The app renders `http://` and
+`https://` values as links that open in a new tab and anything else as plain
+text. Entries written before `source` existed may lack it; the app still
+shows them, without a source line.
+
+## Create cards and vocab with agent skills
+
+The repository includes three skills under `.agents/skills/`:
 
 - `propose-second-brain-cards` finds up to three useful learning moments in the
   current work session without modifying the deck.
 - `generate-second-brain-card` turns a chosen work moment into a structured
   `second-brain.cards.v2` card and, after approval, adds it to the deck.
+- `add-vocab-word` drafts entries in the [vocab entry format](#vocab-entry-format)
+  and, after approval, adds them to `vocab.json`.
 
-The generation skill looks for the deck path in `SECOND_BRAIN_CARDS_PATH`. Set
-it to the absolute path of your private `cards.json` before asking Codex to add
-a card:
+### Use the skills from any repo
+
+Link the skills into your global skill folders so they work in sessions
+started outside this repo:
 
 ```bash
-export SECOND_BRAIN_CARDS_PATH="/absolute/path/to/second-brain/cards.json"
+scripts/install-skills.sh                                       # ~/.agents/skills and ~/.claude/skills
+scripts/install-skills.sh ~/.codex/skills                       # other target folders instead
+scripts/install-skills.sh --skill generate-second-brain-card    # only the named skill(s)
+```
+
+The links point at this checkout, so edits to a skill take effect everywhere
+without reinstalling. Rerunning is safe: existing symlinks are replaced, and a
+real file or folder with the same name is left alone (`skip: <path> exists and
+is not a symlink`).
+
+### Data paths
+
+The skills write to the files in this checkout unless told otherwise:
+
+| File         | Default                                    | Override                  |
+| ------------ | ------------------------------------------ | ------------------------- |
+| `cards.json` | `~/Documents/code/second-brain/cards.json` | `SECOND_BRAIN_CARDS_PATH` |
+| `vocab.json` | `~/Documents/code/second-brain/vocab.json` | `SECOND_BRAIN_VOCAB_PATH` |
+
+```bash
+export SECOND_BRAIN_CARDS_PATH="/absolute/path/to/cards.json"
 ```
 
 Example prompts:
@@ -203,10 +248,11 @@ Example prompts:
 ```text
 What from this session might be worth turning into a Second Brain card?
 Turn this debugging lesson into a Second Brain card.
+Add "idempotent" as a vocab word.
 ```
 
 The skills keep proposals separate from edits and ask for approval before
-writing to the deck.
+writing to the deck or the glossary.
 
 ## How review progress works
 
@@ -221,8 +267,11 @@ browsers, or using a different device starts fresh.
 
 ```text
 .
-├── .agents/skills/     # Codex workflows for proposing and generating cards
+├── .agents/skills/     # Agent skills for proposing cards, generating cards, and adding vocab
 ├── cards.json          # Local card deck (gitignored)
+├── vocab.json          # Local glossary (gitignored)
+├── scripts/
+│   └── install-skills.sh  # Links the skills into global skill folders
 ├── src/
 │   ├── App.tsx         # Review flow, card ordering, and progress persistence
 │   ├── main.tsx        # React entry point

@@ -14,10 +14,10 @@ Help the user turn real engineering moments into focused, durable Second Brain c
 Use this default destination unless the user provides a different path:
 
 ```text
-DEFAULT_CARDS_JSON_PATH=${SECOND_BRAIN_CARDS_PATH}
+DEFAULT_CARDS_JSON_PATH=${SECOND_BRAIN_CARDS_PATH:-$HOME/Documents/code/second-brain/cards.json}
 ```
 
-If `SECOND_BRAIN_CARDS_PATH` is not set, ask the user for the path to their `cards.json` before proceeding. If the user gives another path for a turn, use that instead.
+That is: `$SECOND_BRAIN_CARDS_PATH` if it is set, otherwise `~/Documents/code/second-brain/cards.json`. Resolve it in the shell (`echo "${SECOND_BRAIN_CARDS_PATH:-$HOME/Documents/code/second-brain/cards.json}"`) rather than guessing. If the resolved file doesn't exist, tell the user the path you tried and ask where their `cards.json` lives before proceeding. If the user gives another path for a turn, use that instead.
 
 ## Workflow
 

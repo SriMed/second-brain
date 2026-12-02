@@ -47,6 +47,7 @@ type VocabEntry = {
   term: string;
   blurb: string;
   context?: string;
+  source?: string;
   tags: string[];
 };
 
@@ -179,6 +180,25 @@ function buildVocabPattern(entries: VocabEntry[]): RegExp | null {
   return new RegExp(`\\b(${alternation})\\b`, "gi");
 }
 
+// A source is either a URL (rendered as a link opening in a new tab) or free text such
+// as "<Title> by <Author>" (rendered as-is).
+function VocabSource({ source, className }: { source: string; className: string }) {
+  const isUrl = /^https?:\/\//i.test(source);
+
+  return (
+    <span className={className}>
+      Source:{" "}
+      {isUrl ? (
+        <a href={source} target="_blank" rel="noopener noreferrer">
+          {source}
+        </a>
+      ) : (
+        source
+      )}
+    </span>
+  );
+}
+
 function VocabTerm({ entry, onOpen }: { entry: VocabEntry; onOpen: (entry: VocabEntry) => void }) {
   const [peeking, setPeeking] = useState(false);
 
@@ -187,20 +207,22 @@ function VocabTerm({ entry, onOpen }: { entry: VocabEntry; onOpen: (entry: Vocab
       className="vocab-term-wrap"
       onMouseEnter={() => setPeeking(true)}
       onMouseLeave={() => setPeeking(false)}
+      onFocus={() => setPeeking(true)}
+      onBlur={(event) => {
+        // Keep the peek open while focus moves from the term into its source link.
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setPeeking(false);
+        }
+      }}
     >
-      <button
-        type="button"
-        className="vocab-term"
-        onClick={() => onOpen(entry)}
-        onFocus={() => setPeeking(true)}
-        onBlur={() => setPeeking(false)}
-      >
+      <button type="button" className="vocab-term" onClick={() => onOpen(entry)}>
         {entry.term}
       </button>
       {peeking && (
         <span className="vocab-peek" role="tooltip">
           <strong>{entry.term}</strong>
           <span>{entry.blurb}</span>
+          {entry.source && <VocabSource source={entry.source} className="vocab-peek-source" />}
         </span>
       )}
     </span>
@@ -310,7 +332,9 @@ function VocabPage({
             <p>
               Add entries to <code>vocab.json</code> in the project root — same gitignored,
               local-only treatment as <code>cards.json</code>. Each entry needs an <code>id</code>,{" "}
-              <code>term</code>, <code>blurb</code>, and open-form <code>tags</code>.
+              <code>term</code>, <code>blurb</code>, a <code>source</code> (a URL or a book title
+              and author), and open-form <code>tags</code>; a <code>context</code> note is optional.
+              See the README for the full format.
             </p>
           </article>
         ) : (
@@ -325,6 +349,9 @@ function VocabPage({
                 <h3>{entry.term}</h3>
                 <p>{entry.blurb}</p>
                 {entry.context && <p className="vocab-entry-context">{entry.context}</p>}
+                {entry.source && (
+                  <VocabSource source={entry.source} className="vocab-entry-source" />
+                )}
                 {entry.tags.length > 0 && (
                   <div className="tag-row">
                     {entry.tags.map((tag) => (

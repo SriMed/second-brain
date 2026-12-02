@@ -7,17 +7,17 @@ description: Add vocabulary words to the Second Brain glossary (vocab.json). Use
 
 ## Outcome
 
-Help the user quickly add well-formed vocab entries to their Second Brain glossary. Each entry captures a term, a concise definition (blurb), optional context about where/why it came up, and inferred tags. The skill confirms everything with the user before writing — no surprise edits.
+Help the user quickly add well-formed vocab entries to their Second Brain glossary. Each entry captures a term, a concise definition (blurb), where the term comes from (source), optional context about why it came up, and tags. Confirm everything with the user before writing: no surprise edits.
 
 ## Vocab Destination
 
-The vocab file lives at:
-
 ```text
-DEFAULT_VOCAB_JSON_PATH=/Users/srilakshmi.medarametla/Documents/code/second-brain/vocab.json
+DEFAULT_VOCAB_JSON_PATH=${SECOND_BRAIN_VOCAB_PATH:-$HOME/Documents/code/second-brain/vocab.json}
 ```
 
-If the file doesn't exist yet, create it with this initial structure:
+That is: `$SECOND_BRAIN_VOCAB_PATH` if it is set, otherwise `~/Documents/code/second-brain/vocab.json`. Resolve it in the shell (`echo "${SECOND_BRAIN_VOCAB_PATH:-$HOME/Documents/code/second-brain/vocab.json}"`) rather than guessing. If the user gives another path for a turn, use that instead.
+
+If the file doesn't exist but its folder does, create it with:
 
 ```json
 {
@@ -26,78 +26,87 @@ If the file doesn't exist yet, create it with this initial structure:
 }
 ```
 
+If the folder doesn't exist either, tell the user the path you tried and ask where their vocab file lives.
+
+## Entry Format
+
+The canonical definition is the "Vocab entry format" section of the Second Brain repo's `README.md`. This is a copy so the skill works on its own; if the two ever disagree, the README wins.
+
+```json
+{
+  "id": "slant-rhyme",
+  "term": "slant rhyme",
+  "blurb": "A rhyme in which the sounds are similar but not identical; also called a near rhyme.",
+  "source": "Trees of the Emerald Sea by Brandon Sanderson",
+  "context": "Came up on page 5, describing the narrator's verse.",
+  "tags": ["vocabulary", "poetry"]
+}
+```
+
+| Field | Required | Rule |
+| --- | --- | --- |
+| `id` | yes | Kebab-case slug of `term` (see ID rule). Unique within the file. |
+| `term` | yes | The word or phrase in canonical casing ("GraphQL", "npm", "slant rhyme"). |
+| `blurb` | yes | 1–2 sentence definition. |
+| `source` | yes | Where the term was met: an `http(s)://` URL, or `<Title> by <Author>` for a book or other work. |
+| `context` | no | Why or where it came up for the user (page number, project, conversation). |
+| `tags` | yes | Array of 1–3 short open-form labels. Use `[]` only if nothing fits. |
+
+### ID rule
+
+1. Lowercase the term and strip accents ("Café" → "cafe").
+2. Replace every run of characters other than `a–z` and `0–9` with a single `-`.
+3. Trim leading and trailing `-`. ("slant rhyme" → `slant-rhyme`, "CUDA" → `cuda`, "C++" → `c`.)
+4. If that `id` is already taken by another entry, append `-2`; if that is taken too, `-3`, and so on, using the first free suffix.
+5. If the result is empty (a term made only of symbols), ask the user for an id.
+
+Never renumber or rename existing ids.
+
 ## Workflow
 
-1. **Extract terms from the user's request.** The user might say:
-   - "Add rollback as a vocab word" → single term
-   - "Add these terms: monorepo, tree-shaking, hydration" → multiple terms
-   - "Add the terms from that discussion" → infer from conversation context
+1. **Extract terms from the user's request.** For example:
+   - "Add rollback as a vocab word" → one term
+   - "Add these terms: monorepo, tree-shaking, hydration" → several terms
+   - "Add the terms from that discussion" → infer from the conversation
 
 2. **For each term, gather or infer:**
-   - `term`: The word or phrase (use the canonical casing, e.g., "Tree-shaking" not "tree-shaking" unless it's genuinely all lowercase)
-   - `blurb`: A concise, useful definition (1–2 sentences). Write it as if explaining to a smart developer who hasn't encountered this specific term. Be precise — avoid filler like "refers to" or "is a concept that".
-   - `context`: How/where the term came up. Infer from conversation if possible (e.g., "Came up while reading the fabric project README" or "Encountered during code review on the auth service"). If you cannot infer context, ask the user.
-   - `tags`: 1–3 short, searchable tags. Infer from the term's domain. Examples: `["infrastructure"]`, `["react", "performance"]`, `["networking", "security"]`. Don't over-tag.
+   - `term`, in canonical casing.
+   - `blurb`: written for a smart reader who hasn't met this term. Be precise; avoid filler like "refers to" or "is a concept that".
+   - `source`: a URL the user shared or that the term came from, or the book's title and author. If you can't tell from the conversation, ask. Don't invent a URL; for a general definition with no particular origin, ask the user what to cite, and offer an authoritative reference page (official docs, a dictionary entry) as a suggestion they can accept.
+   - `context`: how or where the term came up, inferred from the conversation if possible. Leave it out rather than writing a generic line.
+   - `tags`: 1–3 searchable labels from the term's domain, reusing tags already in the file where they fit.
 
-3. **Generate the next ID.** Read the existing `vocab.json` (if it exists), find the highest numeric ID suffix (e.g., if last entry is `"VOCAB-012"`, next is `"VOCAB-013"`). If no file exists, start at `VOCAB-001`.
+3. **Check for duplicates.** Read the current file. If an entry with the same `term` (case-insensitive) exists, tell the user and offer to update it instead of adding a new one.
 
-4. **Present the proposed entries for confirmation.** Show a clear summary like:
+4. **Assign ids** using the ID rule, against the existing entries plus any new ones earlier in the same batch.
 
-   ```
+5. **Present the proposed entries for confirmation**, for example:
+
+   ```text
    Here's what I'll add to vocab.json:
 
-   VOCAB-004 | Monorepo
-      Blurb: A single repository containing multiple projects or packages, managed together with shared tooling and dependencies.
-      Context: Came up while discussing the fabric project architecture.
+   monorepo | Monorepo
+      Blurb: A single repository holding several projects or packages that share tooling and dependencies.
+      Source: https://monorepo.tools
+      Context: Came up while discussing the fabric project layout.
       Tags: infrastructure, architecture
-
-   VOCAB-005 | Tree-shaking
-      Blurb: A bundler optimization that eliminates unused code by analyzing ES module imports statically at build time.
-      Context: Came up while discussing the fabric project architecture.
-      Tags: javascript, performance, bundling
 
    Add these? (or tell me what to change)
    ```
 
-5. **Wait for explicit approval.** If the user asks for changes (different wording, different tags, skip one, etc.), revise and re-present. Do not write until the user confirms.
+6. **Wait for explicit approval.** If the user asks for changes, revise and re-present. Do not write until they confirm. Don't write an entry without a `source`.
 
-6. **Write to vocab.json.** Append the new entries to the `entries` array. Preserve existing entries. Keep valid JSON formatting (no trailing commas).
+7. **Write.** Append the new entries to `entries`, preserving existing entries and their order, and keep the root shape `{ "schemaVersion": "1", "entries": [...] }`. Use structured JSON editing (for example a short Python or `jq` script), not hand-patched text.
 
-7. **Validate.** Run a JSON parse check after writing to confirm the file is valid.
+8. **Validate** by parsing the file after writing, and check that every id is unique.
 
-8. **Summarize.** Brief confirmation: "Added 2 entries (v4–v5) to vocab.json."
-
-## Entry Schema
-
-```json
-{
-  "id": "VOCAB-001",
-  "term": "Rollback",
-  "blurb": "Reverting a system to a prior known-good state after a failed change.",
-  "context": "Came up reviewing the migration card — rollback safety was the deciding constraint.",
-  "tags": ["technology"]
-}
-```
-
-- `id` (required): Auto-incrementing, format `VOCAB-<NNN>` (zero-padded to 3 digits)
-- `term` (required): The word or phrase
-- `blurb` (required): Concise definition, 1–2 sentences
-- `context` (optional): Where/why this term came up
-- `tags` (optional): 1–3 short searchable labels
+9. **Summarize** briefly: "Added 2 entries (monorepo, tree-shaking) to <path>."
 
 ## Quality Rules
 
-- **Be precise.** "A deployment pattern where…" not "A thing that is used for…"
-- **Be concise.** If you can say it in one sentence without losing meaning, do.
-- **Don't duplicate.** Check existing entries before adding. If the term already exists, tell the user and offer to update the existing entry instead.
-- **Canonical casing.** Use the standard casing for the term (e.g., "GraphQL" not "graphql", "npm" not "NPM").
-- **Context should be personal.** It anchors when and why the user encountered this term, not a generic "this is commonly used in…" statement.
-
-## Editing Guidance
-
-When editing `vocab.json`:
-
-- Preserve all existing entries.
-- Keep the root shape as `{ "schemaVersion": "1", "entries": [...] }`.
-- Do not rewrite unrelated entries.
-- Validate JSON after editing.
+- **Precise:** "A deployment pattern where…", not "A thing that is used for…".
+- **Concise:** one sentence if it loses nothing.
+- **Canonical casing:** "GraphQL", not "graphql"; "npm", not "NPM".
+- **Personal context:** `context` anchors when and why the user met the term, not "this is commonly used in…".
+- **Honest sources:** cite what the user actually read or was pointed to.
+- **Don't touch unrelated entries.** Older entries may lack `source`; leave them unless the user asks to backfill.

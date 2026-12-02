@@ -554,6 +554,27 @@ h3 {
   z-index: 20;
 }
 
+.vocab-peek::after {
+  /* Invisible bridge over the 8px gap so the pointer can reach the source link. */
+  content: "";
+  height: 8px;
+  left: 0;
+  position: absolute;
+  right: 0;
+  top: 100%;
+}
+
+.vocab-peek-source {
+  color: #c9d3cc;
+  font-size: 0.8rem;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+
+.vocab-peek-source a {
+  color: #a9dcc4;
+}
+
 .vocab-peek strong {
   color: #fffdfa;
   font-size: 0.86rem;
@@ -614,6 +635,18 @@ h3 {
   font-size: 0.9rem;
   font-style: italic;
   margin-top: 6px;
+}
+
+.vocab-entry-source {
+  color: #55615a;
+  display: block;
+  font-size: 0.86rem;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+
+.vocab-entry-source a {
+  color: #2a6352;
 }
 
 .vocab-entry .tag-row {
